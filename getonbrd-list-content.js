@@ -77,7 +77,7 @@ async function loadAllCards() {
         stagnantRounds = currentCount === previousCount ? stagnantRounds + 1 : 0;
         previousCount = currentCount;
 
-        safeNotify({ type: 'PROGRESS_LIST', current: currentCount });
+        safeNotify({ type: 'PROGRESS_LIST', current: currentCount, label: 'tarjetas' });
     }
 }
 

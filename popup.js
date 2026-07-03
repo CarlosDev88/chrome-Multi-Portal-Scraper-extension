@@ -25,8 +25,9 @@ function generateFilename(prefix) {
     return `${prefix}_${ts}.json`;
 }
 
-function showResult(total, filename) {
+function showResult(total, filename, label = 'ofertas extraídas') {
     document.getElementById('result-number').textContent = total;
+    document.getElementById('result-label').textContent = label;
     document.getElementById('result-filename').textContent = filename;
     show('view-result');
 }
@@ -51,6 +52,12 @@ const LINKEDIN_MODES = {
         filePrefix: 'linkedin_publicaciones',
         urlCheck: url => url.includes('linkedin.com/search/results/content'),
         urlHint: 'Abre LinkedIn y buscá con el filtro "Publicaciones" primero (linkedin.com/search/results/content/...)'
+    },
+    feed: {
+        file: 'linkedin-feed-content.js',
+        messageType: 'START_EXTRACTION_FEED',
+        urlCheck: url => url.includes('linkedin.com/feed'),
+        urlHint: 'Abre el feed principal de LinkedIn primero (linkedin.com/feed)'
     }
 };
 
@@ -65,15 +72,24 @@ chrome.runtime.onMessage.addListener((message) => {
 
     if (message.type === 'PROGRESS_LIST') {
         setStatusLabel('Cargando lista');
-        document.getElementById('progress-text').textContent = `${message.current} tarjetas encontradas`;
+        document.getElementById('progress-text').textContent =
+            `${message.current} ${message.label || 'elementos'} encontrados`;
     }
 
     if (message.type === 'GETONBRD_DONE') {
         showResult(message.total, message.filename);
     }
+
+    if (message.type === 'FEED_DONE') {
+        showResult(message.total, message.filename, 'publicaciones extraídas');
+    }
+
+    if (message.type === 'FEED_ERROR') {
+        showError(message.error);
+    }
 });
 
-// --- LinkedIn: extracción de Empleos / Publicaciones ---
+// --- LinkedIn: extracción de Empleos / Publicaciones (espera la respuesta, dura poco) ---
 async function startLinkedinExtraction(mode) {
     show('view-progress');
     setStatusLabel('Extrayendo');
@@ -115,6 +131,33 @@ async function startLinkedinExtraction(mode) {
 
         showResult(result.total, filename);
     });
+}
+
+// --- LinkedIn: Feed (fire-and-forget, dura ~1 min — no puede depender de que
+// el popup siga abierto). El resultado llega después vía FEED_DONE/FEED_ERROR. ---
+async function startLinkedinFeedExtraction() {
+    show('view-progress');
+    setStatusLabel('Escaneando feed');
+    document.getElementById('progress-note').classList.remove('hidden');
+    setProgress(0, 0);
+    document.getElementById('progress-text').textContent = '0 publicaciones encontradas';
+
+    const { file, messageType, urlCheck, urlHint } = LINKEDIN_MODES.feed;
+
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+
+    if (!urlCheck(tab.url)) {
+        showError(urlHint);
+        return;
+    }
+
+    await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        files: [file]
+    }).catch(() => { });
+
+    // Sin callback de respuesta: el content script avisa el resultado por su cuenta.
+    chrome.tabs.sendMessage(tab.id, { type: messageType });
 }
 
 // --- Get on Board: lista (en la pestaña activa) + detalle (pestañas de fondo en background.js) ---
@@ -168,6 +211,7 @@ document.getElementById('btn-back-jobs').addEventListener('click', () => show('v
 
 document.getElementById('btn-extract-jobs').addEventListener('click', () => startLinkedinExtraction('jobs'));
 document.getElementById('btn-extract-posts').addEventListener('click', () => startLinkedinExtraction('posts'));
+document.getElementById('btn-extract-feed').addEventListener('click', startLinkedinFeedExtraction);
 
 document.getElementById('btn-again').addEventListener('click', () => show('view-portal'));
 document.getElementById('btn-retry').addEventListener('click', () => show('view-portal'));

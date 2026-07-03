@@ -1,0 +1,21 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+.idea/
+*.swp
+
+# Captured DOM snapshots used to derive selectors — contain real people's
+# names/profiles scraped from LinkedIn, shouldn't be published.
+template-*.html
+publicacion-*.html
+
+# Packed extension artifacts (Chrome Web Store upload / local packing)
+*.zip
+*.crx
+*.pem
+
+# Secrets, if any ever get added
+.env

@@ -1,8 +1,8 @@
 {
     "manifest_version": 3,
-    "name": "Job Tracker — LinkedIn Scraper",
+    "name": "Job Tracker: Multi-Portal Scraper",
     "version": "1.0.0",
-    "description": "Extrae ofertas de LinkedIn y las guarda como JSON para el pipeline local.",
+    "description": "Extrae ofertas de LinkedIn (Empleos, Publicaciones, Feed) y Get on Board, y las guarda como JSON para el pipeline local.",
     "permissions": [
         "activeTab",
         "scripting",
