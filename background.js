@@ -6,9 +6,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         const json = JSON.stringify(data, null, 2);
         const dataUrl = 'data:application/json;charset=utf-8,' + encodeURIComponent(json);
 
+        // Ruta relativa a la carpeta de Descargas del sistema (Chrome la crea si no existe)
+        const filePath = `JobTracker/${filename}`;
+
         chrome.downloads.download({
             url: dataUrl,
-            filename: filename,
+            filename: filePath,
             saveAs: false
         }, (downloadId) => {
             if (chrome.runtime.lastError) {

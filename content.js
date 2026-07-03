@@ -1,6 +1,4 @@
 
-const DELAY_MS = 2000;
-
 function sleep(ms) {
     return new Promise(resolve => setTimeout(resolve, ms));
 }
@@ -39,7 +37,7 @@ async function waitForPanelUpdate(oldTitle, timeout = 8000) {
             return true;
         }
 
-        await sleep(300);
+        await sleep(150);
     }
 
     console.warn("[JobTracker] Timeout esperando panel");
@@ -140,11 +138,11 @@ async function extractAllJobs() {
                 )?.innerText?.trim();
 
             card.scrollIntoView({
-                behavior: "smooth",
+                behavior: "auto",
                 block: "center"
             });
 
-            await sleep(500);
+            await sleep(150);
 
             const rect = card.getBoundingClientRect();
 
@@ -178,8 +176,6 @@ async function extractAllJobs() {
             );
 
             console.log("[JobTracker] Click realizado");
-
-            await sleep(DELAY_MS);
 
             const loaded =
                 await waitForPanelUpdate(oldTitle);
