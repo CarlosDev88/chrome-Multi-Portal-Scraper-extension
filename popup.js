@@ -14,6 +14,10 @@ function setProgress(current, total) {
     document.getElementById('progress-text').textContent = `${current} / ${total}`;
 }
 
+function setStatusLabel(text) {
+    document.querySelector('#view-progress .status-label').firstChild.textContent = text;
+}
+
 function generateFilename(prefix) {
     const now = new Date();
     const pad = n => String(n).padStart(2, '0');
@@ -21,8 +25,19 @@ function generateFilename(prefix) {
     return `${prefix}_${ts}.json`;
 }
 
-// --- Config por modo: qué script inyectar, qué mensaje enviar y en qué URL debe estar la pestaña ---
-const MODES = {
+function showResult(total, filename) {
+    document.getElementById('result-number').textContent = total;
+    document.getElementById('result-filename').textContent = filename;
+    show('view-result');
+}
+
+function showError(text) {
+    show('view-error');
+    document.getElementById('error-text').textContent = text;
+}
+
+// --- Config LinkedIn: qué script inyectar, qué mensaje enviar y en qué URL debe estar la pestaña ---
+const LINKEDIN_MODES = {
     jobs: {
         file: 'content.js',
         messageType: 'START_EXTRACTION',
@@ -39,25 +54,38 @@ const MODES = {
     }
 };
 
-// --- Escucha progreso desde el content script ---
+// --- Mensajes desde content scripts / background ---
 chrome.runtime.onMessage.addListener((message) => {
+
     if (message.type === 'PROGRESS') {
+        document.getElementById('progress-note').classList.remove('hidden');
+        setStatusLabel('Extrayendo detalles');
         setProgress(message.current, message.total);
+    }
+
+    if (message.type === 'PROGRESS_LIST') {
+        setStatusLabel('Cargando lista');
+        document.getElementById('progress-text').textContent = `${message.current} tarjetas encontradas`;
+    }
+
+    if (message.type === 'GETONBRD_DONE') {
+        showResult(message.total, message.filename);
     }
 });
 
-// --- Extracción principal ---
-async function startExtraction(mode) {
+// --- LinkedIn: extracción de Empleos / Publicaciones ---
+async function startLinkedinExtraction(mode) {
     show('view-progress');
+    setStatusLabel('Extrayendo');
+    document.getElementById('progress-note').classList.add('hidden');
     setProgress(0, 0);
 
-    const { file, messageType, filePrefix, urlCheck, urlHint } = MODES[mode];
+    const { file, messageType, filePrefix, urlCheck, urlHint } = LINKEDIN_MODES[mode];
 
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
 
     if (!urlCheck(tab.url)) {
-        show('view-error');
-        document.getElementById('error-text').textContent = urlHint;
+        showError(urlHint);
         return;
     }
 
@@ -67,22 +95,17 @@ async function startExtraction(mode) {
         files: [file]
     }).catch(() => { }); // Ya inyectado → ignora error
 
-    // Envía mensaje al content script
     chrome.tabs.sendMessage(tab.id, { type: messageType }, (result) => {
         if (chrome.runtime.lastError || !result) {
-            show('view-error');
-            document.getElementById('error-text').textContent =
-                'No se pudo comunicar con la página. Recarga LinkedIn e intenta de nuevo.';
+            showError('No se pudo comunicar con la página. Recarga LinkedIn e intenta de nuevo.');
             return;
         }
 
         if (result.error) {
-            show('view-error');
-            document.getElementById('error-text').textContent = result.error;
+            showError(result.error);
             return;
         }
 
-        // Éxito — descarga el JSON
         const filename = generateFilename(filePrefix);
         chrome.runtime.sendMessage({
             type: 'DOWNLOAD_JSON',
@@ -90,14 +113,61 @@ async function startExtraction(mode) {
             filename
         });
 
-        document.getElementById('result-number').textContent = result.total;
-        document.getElementById('result-filename').textContent = filename;
-        show('view-result');
+        showResult(result.total, filename);
+    });
+}
+
+// --- Get on Board: lista (en la pestaña activa) + detalle (pestañas de fondo en background.js) ---
+async function startGetonbrdExtraction() {
+    show('view-progress');
+    setStatusLabel('Cargando lista');
+    document.getElementById('progress-note').classList.add('hidden');
+    setProgress(0, 0);
+
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+
+    if (!tab.url.includes('getonbrd.com')) {
+        showError('Abre la lista de empleos de Get on Board primero (getonbrd.com/myjobs o una búsqueda)');
+        return;
+    }
+
+    await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        files: ['getonbrd-list-content.js']
+    }).catch(() => { });
+
+    chrome.tabs.sendMessage(tab.id, { type: 'START_EXTRACTION_GETONBRD_LIST' }, (listResult) => {
+        if (chrome.runtime.lastError || !listResult) {
+            showError('No se pudo comunicar con la página. Recarga Get on Board e intenta de nuevo.');
+            return;
+        }
+
+        if (listResult.error) {
+            showError(listResult.error);
+            return;
+        }
+
+        setStatusLabel('Extrayendo detalles');
+        setProgress(0, listResult.total);
+
+        const filename = generateFilename('getonbrd_empleos');
+
+        // El pipeline sigue corriendo en background.js aunque se cierre este popup.
+        chrome.runtime.sendMessage({
+            type: 'START_GETONBRD_PIPELINE',
+            jobs: listResult.jobs,
+            filename
+        });
     });
 }
 
 // --- Event listeners ---
-document.getElementById('btn-extract-jobs').addEventListener('click', () => startExtraction('jobs'));
-document.getElementById('btn-extract-posts').addEventListener('click', () => startExtraction('posts'));
-document.getElementById('btn-again').addEventListener('click', () => show('view-idle'));
-document.getElementById('btn-retry').addEventListener('click', () => show('view-idle'));
+document.getElementById('btn-portal-linkedin').addEventListener('click', () => show('view-idle'));
+document.getElementById('btn-portal-getonbrd').addEventListener('click', startGetonbrdExtraction);
+document.getElementById('btn-back-jobs').addEventListener('click', () => show('view-portal'));
+
+document.getElementById('btn-extract-jobs').addEventListener('click', () => startLinkedinExtraction('jobs'));
+document.getElementById('btn-extract-posts').addEventListener('click', () => startLinkedinExtraction('posts'));
+
+document.getElementById('btn-again').addEventListener('click', () => show('view-portal'));
+document.getElementById('btn-retry').addEventListener('click', () => show('view-portal'));

@@ -12,11 +12,19 @@
   </header>
 
   <main>
-    <!-- Estado inicial -->
-    <div id="view-idle">
+    <!-- Estado inicial: elegir portal -->
+    <div id="view-portal">
+      <p class="hint">¿En qué portal estás?</p>
+      <button id="btn-portal-linkedin" class="btn-primary">LinkedIn</button>
+      <button id="btn-portal-getonbrd" class="btn-secondary">Get on Board</button>
+    </div>
+
+    <!-- LinkedIn: elegir sección -->
+    <div id="view-idle" class="hidden">
       <p class="hint">Abre <strong>LinkedIn Jobs</strong>, elegí en qué sección estás y extraé.</p>
       <button id="btn-extract-jobs" class="btn-primary">Extraer Empleos</button>
       <button id="btn-extract-posts" class="btn-secondary">Extraer Publicaciones</button>
+      <button id="btn-back-jobs" class="btn-secondary">Volver</button>
     </div>
 
     <!-- Progreso -->
@@ -26,6 +34,7 @@
         <div id="progress-fill"></div>
       </div>
       <p id="progress-text" class="counter">0 / 0</p>
+      <p id="progress-note" class="filename hidden">Podés cerrar este popup: la extracción sigue en segundo plano.</p>
     </div>
 
     <!-- Resultado -->

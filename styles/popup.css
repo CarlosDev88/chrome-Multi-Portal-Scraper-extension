@@ -53,7 +53,10 @@ main {
 }
 .hint strong { color: var(--text); }
 
-#view-idle .btn-primary { margin-bottom: 8px; }
+#view-portal button:not(:last-child),
+#view-idle button:not(:last-child) {
+  margin-bottom: 8px;
+}
 
 /* Progress */
 .status-label {
