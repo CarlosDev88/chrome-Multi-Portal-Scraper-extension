@@ -14,14 +14,32 @@ function setProgress(current, total) {
     document.getElementById('progress-text').textContent = `${current} / ${total}`;
 }
 
-function generateFilename() {
+function generateFilename(prefix) {
     const now = new Date();
     const pad = n => String(n).padStart(2, '0');
     const ts = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
-    return `linkedin_${ts}.json`;
+    return `${prefix}_${ts}.json`;
 }
 
-// --- Escucha progreso desde content.js ---
+// --- Config por modo: qué script inyectar, qué mensaje enviar y en qué URL debe estar la pestaña ---
+const MODES = {
+    jobs: {
+        file: 'content.js',
+        messageType: 'START_EXTRACTION',
+        filePrefix: 'linkedin_empleos',
+        urlCheck: url => url.includes('linkedin.com/jobs'),
+        urlHint: 'Abre LinkedIn Jobs primero (linkedin.com/jobs/search)'
+    },
+    posts: {
+        file: 'posts-content.js',
+        messageType: 'START_EXTRACTION_POSTS',
+        filePrefix: 'linkedin_publicaciones',
+        urlCheck: url => url.includes('linkedin.com/search/results/content'),
+        urlHint: 'Abre LinkedIn y buscá con el filtro "Publicaciones" primero (linkedin.com/search/results/content/...)'
+    }
+};
+
+// --- Escucha progreso desde el content script ---
 chrome.runtime.onMessage.addListener((message) => {
     if (message.type === 'PROGRESS') {
         setProgress(message.current, message.total);
@@ -29,27 +47,28 @@ chrome.runtime.onMessage.addListener((message) => {
 });
 
 // --- Extracción principal ---
-async function startExtraction() {
+async function startExtraction(mode) {
     show('view-progress');
     setProgress(0, 0);
 
+    const { file, messageType, filePrefix, urlCheck, urlHint } = MODES[mode];
+
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
 
-    if (!tab.url.includes('linkedin.com/jobs')) {
+    if (!urlCheck(tab.url)) {
         show('view-error');
-        document.getElementById('error-text').textContent =
-            'Abre LinkedIn Jobs primero (linkedin.com/jobs/search)';
+        document.getElementById('error-text').textContent = urlHint;
         return;
     }
 
-    // Asegura que content.js está inyectado
+    // Asegura que el content script correcto está inyectado
     await chrome.scripting.executeScript({
         target: { tabId: tab.id },
-        files: ['content.js']
+        files: [file]
     }).catch(() => { }); // Ya inyectado → ignora error
 
     // Envía mensaje al content script
-    chrome.tabs.sendMessage(tab.id, { type: 'START_EXTRACTION' }, (result) => {
+    chrome.tabs.sendMessage(tab.id, { type: messageType }, (result) => {
         if (chrome.runtime.lastError || !result) {
             show('view-error');
             document.getElementById('error-text').textContent =
@@ -64,7 +83,7 @@ async function startExtraction() {
         }
 
         // Éxito — descarga el JSON
-        const filename = generateFilename();
+        const filename = generateFilename(filePrefix);
         chrome.runtime.sendMessage({
             type: 'DOWNLOAD_JSON',
             data: result.ofertas,
@@ -78,6 +97,7 @@ async function startExtraction() {
 }
 
 // --- Event listeners ---
-document.getElementById('btn-extract').addEventListener('click', startExtraction);
+document.getElementById('btn-extract-jobs').addEventListener('click', () => startExtraction('jobs'));
+document.getElementById('btn-extract-posts').addEventListener('click', () => startExtraction('posts'));
 document.getElementById('btn-again').addEventListener('click', () => show('view-idle'));
 document.getElementById('btn-retry').addEventListener('click', () => show('view-idle'));
