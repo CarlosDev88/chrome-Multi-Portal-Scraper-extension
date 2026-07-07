@@ -1,13 +1,4 @@
-/**
- * getonbrd-list-content.js — Scraper de la lista de resultados de empleo en Get on Board.
- *
- * A diferencia de LinkedIn, un clic en una tarjeta navega la página completa
- * (se pierde la lista) en vez de abrir un panel lateral. Por eso este script
- * SOLO extrae lo que ya está en la lista (titulo/empresa/ubicacion/link);
- * la descripción y el estado de postulación se sacan aparte, abriendo cada
- * link en una pestaña de fondo — ver getonbrd-detail-content.js y la
- * orquestación en background.js.
- */
+
 
 const SELECTORS = {
     resultsContainer: '#jobs-result',

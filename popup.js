@@ -215,3 +215,23 @@ document.getElementById('btn-extract-feed').addEventListener('click', startLinke
 
 document.getElementById('btn-again').addEventListener('click', () => show('view-portal'));
 document.getElementById('btn-retry').addEventListener('click', () => show('view-portal'));
+
+// Limpia la memoria de dedup entre corridas (posts + feed). Sin esto, solo se
+// vacía sola por el TTL de 14 días. Útil para volver a capturar todo desde cero.
+document.getElementById('btn-clear-dedupe').addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    const prev = btn.textContent;
+
+    try {
+        await chrome.storage.local.remove(['seenPosts', 'seenFeed']);
+        btn.textContent = '✓ Memoria limpiada';
+    } catch (err) {
+        btn.textContent = 'No se pudo limpiar';
+    }
+
+    btn.disabled = true;
+    setTimeout(() => {
+        btn.textContent = prev;
+        btn.disabled = false;
+    }, 1600);
+});

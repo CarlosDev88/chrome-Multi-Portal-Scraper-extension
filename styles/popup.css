@@ -149,3 +149,20 @@ main {
 }
 
 .btn-secondary:hover { background: var(--teal-dim); }
+
+/* Botón discreto tipo enlace (acciones secundarias como limpiar memoria) */
+.btn-link {
+  width: 100%;
+  margin-top: 6px;
+  padding: 6px;
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  font-size: 11px;
+  cursor: pointer;
+  text-decoration: underline;
+  transition: color 0.15s;
+}
+
+.btn-link:hover { color: var(--text); }
+.btn-link:disabled { cursor: default; color: var(--teal); text-decoration: none; }
