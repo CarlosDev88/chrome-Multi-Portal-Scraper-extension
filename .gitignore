@@ -19,3 +19,13 @@ publicacion-*.html
 
 # Secrets, if any ever get added
 .env
+
+# Notas y config de herramientas locales, no son parte de la extension
+CLAUDE.md
+.claude/
+
+# Snapshots de DOM capturados de LinkedIn. Misma razon que los de arriba:
+# son paginas reales con nombres y perfiles de gente, y ademas pesan megas.
+home-*.html
+empleo-*.html
+pagina-*.html

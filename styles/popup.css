@@ -124,7 +124,7 @@ main {
 }
 
 /* Buttons */
-.btn-primary, .btn-secondary {
+.btn-primary, .btn-secondary, .btn-danger {
   width: 100%;
   padding: 9px 14px;
   border-radius: var(--radius);
@@ -149,6 +149,16 @@ main {
 }
 
 .btn-secondary:hover { background: var(--teal-dim); }
+
+.btn-danger {
+  margin-top: 4px;
+  background: transparent;
+  color: var(--error);
+  border: 1px solid var(--error);
+}
+
+.btn-danger:hover { background: #f8717118; }
+.btn-danger:disabled { cursor: wait; opacity: 0.6; }
 
 /* Botón discreto tipo enlace (acciones secundarias como limpiar memoria) */
 .btn-link {

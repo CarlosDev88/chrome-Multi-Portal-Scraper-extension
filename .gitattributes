@@ -1,0 +1,9 @@
+# El worktree de este repo es LF y el historial venia en CRLF, asi que cada
+# archivo tocado aparecia entero como modificado. Se fija LF en ambos lados:
+# repositorio y copia de trabajo, sin conversiones automaticas.
+* text=auto eol=lf
+
+# Binarios: nunca tocar.
+*.png binary
+*.crx binary
+*.zip binary
