@@ -1,0 +1,12 @@
+{
+  "name": "job-tracker-multi-portal-scraper",
+  "private": true,
+  "type": "module",
+  "description": "Solo para desarrollo: corre los tests. La extension en si no usa npm ni tiene build step.",
+  "scripts": {
+    "test": "node --test \"tests/**/*.test.js\""
+  },
+  "devDependencies": {
+    "jsdom": "^25.0.1"
+  }
+}

@@ -29,3 +29,6 @@ CLAUDE.md
 home-*.html
 empleo-*.html
 pagina-*.html
+
+# Dependencias de desarrollo para los tests (npm install las trae)
+node_modules/

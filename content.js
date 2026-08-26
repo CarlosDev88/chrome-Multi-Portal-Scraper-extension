@@ -458,4 +458,13 @@
         }
     });
 
+    // Gancho de test: `module` no existe en el navegador, así que esto nunca
+    // corre ahí — es exactamente el mismo código que ejecuta Chrome. Solo se
+    // activa cuando Node importa este archivo con jsdom proveyendo
+    // document/window (ver tests/dom/linkedin-list.test.js). No cambia nada
+    // del comportamiento real de la extensión.
+    if (typeof module !== 'undefined') {
+        module.exports = { cardLink, cardJobId, getJobCards, currentPageNumber };
+    }
+
 })();

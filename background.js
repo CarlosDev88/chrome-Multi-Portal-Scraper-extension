@@ -37,7 +37,7 @@ function enqueueStateWrite(task) {
     return linkedinStateWriteQueue;
 }
 
-function replaceLinkedinRunState(state) {
+export function replaceLinkedinRunState(state) {
     return enqueueStateWrite(() =>
         chrome.storage.local.set({
             [LINKEDIN_RUN_STATE_KEY]: { ...state, updatedAt: Date.now() }
@@ -45,7 +45,7 @@ function replaceLinkedinRunState(state) {
     );
 }
 
-function updateLinkedinRunState(patch) {
+export function updateLinkedinRunState(patch) {
     return enqueueStateWrite(async () => {
         const data = await chrome.storage.local.get(LINKEDIN_RUN_STATE_KEY);
         await chrome.storage.local.set({
@@ -60,7 +60,7 @@ function updateLinkedinRunState(patch) {
 
 // --- Resultados parciales en disco ---
 
-function resetStoredResults() {
+export function resetStoredResults() {
     return enqueueStateWrite(() =>
         chrome.storage.local.set({ [LINKEDIN_RESULTS_KEY]: [] })
     );
@@ -68,7 +68,7 @@ function resetStoredResults() {
 
 // Anexa un lote al array persistido. Va por la misma cola serializada que el
 // estado para que dos workers no se pisen el array.
-function appendStoredResults(batch) {
+export function appendStoredResults(batch) {
     if (!batch.length) return linkedinStateWriteQueue;
     const toWrite = batch.slice();
     return enqueueStateWrite(async () => {
@@ -82,7 +82,7 @@ function appendStoredResults(batch) {
     });
 }
 
-function saveQueue(jobs, filename, runId) {
+export function saveQueue(jobs, filename, runId) {
     return enqueueStateWrite(() =>
         chrome.storage.local.set({
             [LINKEDIN_QUEUE_KEY]: { filename, runId, total: jobs.length, pending: jobs }
@@ -93,7 +93,7 @@ function saveQueue(jobs, filename, runId) {
 // Saca del disco los links ya procesados (con exito o no). Se hace en la misma
 // escritura serializada que los resultados para que cola y resultados nunca
 // queden desincronizados.
-function pruneQueue(processedLinks) {
+export function pruneQueue(processedLinks) {
     if (!processedLinks.length) return linkedinStateWriteQueue;
     const done = new Set(processedLinks);
     return enqueueStateWrite(async () => {
@@ -109,13 +109,13 @@ function pruneQueue(processedLinks) {
     });
 }
 
-async function readStoredQueue() {
+export async function readStoredQueue() {
     await linkedinStateWriteQueue.catch(() => {});
     const data = await chrome.storage.local.get(LINKEDIN_QUEUE_KEY);
     return data[LINKEDIN_QUEUE_KEY] || null;
 }
 
-async function readStoredResults() {
+export async function readStoredResults() {
     await linkedinStateWriteQueue.catch(() => {});
     const data = await chrome.storage.local.get(LINKEDIN_RESULTS_KEY);
     return Array.isArray(data[LINKEDIN_RESULTS_KEY]) ? data[LINKEDIN_RESULTS_KEY] : [];
@@ -209,40 +209,17 @@ const pathDisabled = { jsonld: false, guest: false };
 let rateLimitedUntil = 0;
 let rateLimitBackoffMs = RATE_LIMIT_BASE_MS;
 
-function jobIdFromLink(link) {
-    return link.match(/\/jobs\/view\/(\d+)/)?.[1]
-        || link.match(/currentJobId=(\d+)/)?.[1]
-        || null;
-}
-
-const HTML_ENTITIES = {
-    '&nbsp;': ' ', '&amp;': '&', '&lt;': '<', '&gt;': '>',
-    '&quot;': '"', '&#39;': "'", '&apos;': "'", '&hellip;': '…',
-    '&mdash;': '—', '&ndash;': '–'
-};
-
-// No hay DOMParser en un service worker MV3: se convierte a texto a mano.
-function htmlToText(html) {
-    if (!html) return '';
-    return html
-        .replace(/<script[\s\S]*?<\/script>/gi, '')
-        .replace(/<style[\s\S]*?<\/style>/gi, '')
-        .replace(/<br\s*\/?>/gi, '\n')
-        .replace(/<li[^>]*>/gi, '\n• ')
-        .replace(/<\/(p|div|li|ul|ol|h[1-6]|tr|section)>/gi, '\n')
-        .replace(/<[^>]+>/g, '')
-        .replace(/&#(\d+);/g, (_, dec) => String.fromCharCode(Number(dec)))
-        .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
-        .replace(/&[a-z#0-9]+;/gi, m => HTML_ENTITIES[m.toLowerCase()] ?? m)
-        .replace(/[ \t ]+/g, ' ')
-        .replace(/ *\n */g, '\n')
-        .replace(/\n{3,}/g, '\n\n')
-        .trim();
-}
-
-function isValidDetail(detail) {
-    return !!(detail && detail.titulo && detail.descripcion && detail.descripcion.length > 100);
-}
+// jobIdFromLink, isValidDetail y el parseo de cada via viven en lib/, como
+// funciones puras (string/objeto entra, objeto sale) — es lo que permite
+// testearlas con Node sin stubear chrome.* ni levantar un navegador. Ver
+// tests/unit/*.test.js y la seccion "Tests" del README.
+import { htmlToText } from './lib/html-to-text.js';
+import {
+    jobIdFromLink,
+    isValidDetail,
+    parseGuestEndpointHtml,
+    parseJsonLdFromHtml
+} from './lib/linkedin-parsers.js';
 
 // Un fetch sin timeout es un worker colgado para siempre: cuando LinkedIn
 // aprieta no siempre responde 429, a veces simplemente deja la conexion
@@ -285,91 +262,25 @@ async function fetchText(url, signal, init = {}) {
     return res.text();
 }
 
-// 1) Endpoint público de invitado: HTML estático, sin JS ni sesión.
+// 1) Endpoint público de invitado: HTML estático, sin JS ni sesión. El fetch
+//    vive acá (necesita signal/timeout/chrome); el parseo del HTML es puro y
+//    vive en lib/linkedin-parsers.js.
 async function detailFromGuestEndpoint(jobId, signal) {
     const html = await fetchText(
         `https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/${jobId}`,
         signal,
         { credentials: 'omit' }
     );
-
-    const descHtml =
-        html.match(/class="[^"]*show-more-less-html__markup[^"]*"[^>]*>([\s\S]*?)<\/div>/i)?.[1]
-        || html.match(/class="[^"]*description__text[^"]*"[^>]*>([\s\S]*?)<\/section>/i)?.[1];
-
-    const detail = {
-        titulo: htmlToText(html.match(/class="[^"]*top-card-layout__title[^"]*"[^>]*>([\s\S]*?)<\/h2>/i)?.[1]) || null,
-        empresa: htmlToText(html.match(/class="[^"]*topcard__org-name-link[^"]*"[^>]*>([\s\S]*?)<\/a>/i)?.[1])
-            || htmlToText(html.match(/class="[^"]*topcard__flavor[^"]*"[^>]*>([\s\S]*?)<\/(?:a|span)>/i)?.[1])
-            || null,
-        ubicacion: htmlToText(html.match(/class="[^"]*topcard__flavor--bullet[^"]*"[^>]*>([\s\S]*?)<\/span>/i)?.[1]) || null,
-        descripcion: htmlToText(descHtml) || null,
-        via: 'guest'
-    };
-
+    const detail = parseGuestEndpointHtml(html);
     return isValidDetail(detail) ? detail : null;
 }
 
 // 2) schema.org JobPosting embebido en la propia página (mismo bloque que ya
-//    usaba linkedin-detail-content.js, pero leído del HTML crudo).
+//    usaba linkedin-detail-content.js, pero leído del HTML crudo). Mismo
+//    reparto: fetch acá, parseo puro en lib/linkedin-parsers.js.
 async function detailFromJsonLd(link, signal) {
     const html = await fetchText(link, signal, { credentials: 'include' });
-
-    for (const match of html.matchAll(/<script[^>]+type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi)) {
-        let data;
-        try {
-            data = JSON.parse(match[1]);
-        } catch (_) {
-            continue;
-        }
-        const posting = [data, ...(Array.isArray(data['@graph']) ? data['@graph'] : [])]
-            .find(d => d && d['@type'] === 'JobPosting');
-        if (!posting) continue;
-
-        const loc = Array.isArray(posting.jobLocation) ? posting.jobLocation[0] : posting.jobLocation;
-        const addr = loc?.address;
-
-        const detail = {
-            titulo: posting.title || null,
-            empresa: posting.hiringOrganization?.name || null,
-            ubicacion: addr
-                ? [addr.addressLocality, addr.addressRegion, addr.addressCountry]
-                    .filter(Boolean).join(', ') || null
-                : null,
-            descripcion: htmlToText(posting.description) || null,
-            via: 'jsonld'
-        };
-        if (isValidDetail(detail)) return detail;
-    }
-    return null;
-}
-
-// Espera a que venza un 429 previo antes de disparar otro fetch.
-async function waitOutRateLimit(signal) {
-    while (Date.now() < rateLimitedUntil) {
-        if (signal?.aborted) return;
-        await sleep(Math.min(1000, rateLimitedUntil - Date.now()));
-    }
-}
-
-function noteRateLimit() {
-    const now = Date.now();
-
-    // Los 5 workers chocan con el 429 casi al mismo tiempo. Sin este guard,
-    // cada uno duplicaba el backoff y en dos segundos estabamos en el techo de
-    // 60 s: la extraccion parecia congelada. Solo escala el primero de la
-    // oleada; los demas se cuelgan de la pausa que ya esta en curso.
-    if (now < rateLimitedUntil) return;
-
-    // Jitter para que al vencer la pausa no salgan los 5 disparados a la vez.
-    const jitter = Math.random() * 500;
-    rateLimitedUntil = now + rateLimitBackoffMs + jitter;
-    rateLimitBackoffMs = Math.min(rateLimitBackoffMs * 2, RATE_LIMIT_MAX_MS);
-
-    const segundos = Math.round((rateLimitedUntil - now) / 1000);
-    console.warn(`[JobTracker] 429 de LinkedIn — pausa de ${segundos} s`);
-    // Sin esto la barra se queda quieta y parece que se colgo.
-    safeBroadcast({ type: 'RATE_LIMIT_PAUSE', seconds: segundos });
+    return parseJsonLdFromHtml(html);
 }
 
 async function fetchLinkedinDetailFast(link, signal) {

@@ -1,0 +1,13 @@
+<!-- Layout "clasico" de la lista de LinkedIn Jobs (<li data-occludable-job-id>
+     + anchor /jobs/view/<id>/). Recortado a mano, sin datos reales de nadie. -->
+<ul id="results">
+  <li data-occludable-job-id="1001">
+    <a href="https://www.linkedin.com/jobs/view/1001/?refId=abc">Puesto Uno</a>
+  </li>
+  <li data-occludable-job-id="1002">
+    <a href="https://www.linkedin.com/jobs/view/1002/">Puesto Dos</a>
+  </li>
+  <!-- Tarjeta "fantasma": LinkedIn deja <li> en el DOM sin link ni job-id
+       mientras las reales rehidratan. getJobCards() debe descartarla. -->
+  <li class="scaffold-layout__list-item"></li>
+</ul>
